@@ -490,6 +490,21 @@ class PurchaseService:
 
     @staticmethod
     @transaction.atomic
+    def record_manual_bill(bill, user, account_code=None):
+        """A bill not raised from a GRN (services, utilities, transport): Dr expense / VAT input, Cr payables."""
+        bill.total = q2(bill.subtotal) + q2(bill.vat_amount)
+        bill.save(update_fields=["total", "updated_at"])
+        Supplier.objects.filter(pk=bill.supplier_id).update(current_balance=F("current_balance") + bill.total)
+        AccountingService.post(
+            f"Bill {bill.bill_number} — {bill.supplier.name}",
+            [(account_code or "OPEX", bill.subtotal, 0, bill.supplier_invoice_no), ("VAT_INPUT", bill.vat_amount, 0, ""),
+             ("AP", 0, bill.total, bill.supplier.name)],
+            branch=bill.branch, user=user, ref_type="SupplierBill", ref_no=bill.bill_number, date=bill.bill_date,
+        )
+        return bill
+
+    @staticmethod
+    @transaction.atomic
     def record_supplier_payment(payment, user):
         bill = payment.bill
         if bill:

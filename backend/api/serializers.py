@@ -720,7 +720,12 @@ class SupplierBillSerializer(serializers.ModelSerializer):
     class Meta:
         model = SupplierBill
         exclude = EXCLUDE
-        read_only_fields = ["bill_number", "amount_paid", "status"]
+        read_only_fields = ["bill_number", "amount_paid", "status", "total"]
+
+    def validate(self, attrs):
+        if attrs.get("due_date") and attrs.get("bill_date") and attrs["due_date"] < attrs["bill_date"]:
+            raise serializers.ValidationError({"due_date": "Due date cannot be before the bill date."})
+        return attrs
 
 
 class SupplierPaymentSerializer(serializers.ModelSerializer):
